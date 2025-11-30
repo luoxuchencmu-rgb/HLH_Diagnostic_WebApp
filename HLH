@@ -1,0 +1,144 @@
+import streamlit as st
+import numpy as np
+import joblib
+import warnings
+
+warnings.filterwarnings("ignore", category=UserWarning)
+
+st.set_page_config(
+    page_title="HLH Diagnostic System",
+    page_icon="🧬",
+    layout="wide"
+)
+
+st.markdown("""
+<style>
+
+html, body, [class*="css"] {
+    font-family: "Arial", sans-serif !important;
+    font-size: 20px !important;
+}
+
+/* 顶部横幅 */
+.top-banner {
+    background-color: #0A3D62;
+    padding: 30px 40px;
+    border-radius: 12px;
+    margin-bottom: 25px;
+}
+.top-banner h1 {
+    color: white;
+    font-size: 40px;
+    margin: 0;
+}
+.top-banner p {
+    color: #dfe6e9;
+    font-size: 22px;
+    margin: 0;
+}
+
+/* 👉 放大所有输入标签字体（最关键部分） */
+.css-1p3nf1x, .css-1n76uvr, .st-emotion-cache-1p3nf1x, .st-emotion-cache-1n76uvr {
+    font-size: 28px !important;
+    font-weight: 700 !important;
+    color: #0A3D62 !important;
+}
+
+/* 卡片 */
+.card {
+    padding: 25px;
+    border-radius: 12px;
+    background-color: #F8F9FA;
+    border: 1px solid #dcdde1;
+    margin-bottom: 20px;
+    font-size: 22px;
+}
+
+/* 小标题 */
+.section-title {
+    font-size: 28px;
+    font-weight: bold;
+    color: #0A3D62;
+    margin-top: 20px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+st.markdown("""
+<div class="top-banner">
+    <h1>HLH Diagnostic System</h1>
+    <p>Machine-learning–assisted laboratory interpretation</p>
+</div>
+""", unsafe_allow_html=True)
+
+@st.cache_resource
+def load_model():
+    rf_model = joblib.load("saved_model/random_forest_HLH_model.pkl")
+    scaler = joblib.load("saved_model/feature_scaler.pkl")
+    return rf_model, scaler
+
+rf_model, scaler = load_model()
+
+st.markdown('<div class="section-title">Patient Laboratory Inputs</div>', unsafe_allow_html=True)
+
+with st.form("input_form"):
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        PLT = st.number_input("Platelet Count (PLT, ×10⁹/L)", min_value=0.0, value=200.0)
+        ALP = st.number_input("Alkaline Phosphatase (ALP, U/L)", min_value=0.0, value=100.0)
+
+    with col2:
+        IFN = st.number_input("Interferon-γ (IFN-γ, pg/mL)", min_value=0.0, value=5.0)
+        IL10_IL6 = st.number_input("IL-10/IL-6 Ratio", min_value=0.0, value=1.0, format="%.3f")
+
+    with col3:
+        Hb = st.number_input("Hemoglobin (Hb, g/L)", min_value=0.0, value=100.0)
+
+    submitted = st.form_submit_button("Run Prediction 🚀")
+
+if submitted:
+    X_input = np.array([[PLT, ALP, IFN, IL10_IL6, Hb]])
+    X_scaled = scaler.transform(X_input)
+
+    prob = rf_model.predict_proba(X_scaled)[:, 1][0]
+    pred = int(prob >= 0.5)
+
+    st.markdown('<div class="section-title">Diagnostic Result</div>', unsafe_allow_html=True)
+
+    if pred == 1:
+        result_color = "#c0392b"
+        interpretation = "High Likelihood of HLH"
+        suggestion = "Further hematologic evaluation and HScore assessment recommended."
+    else:
+        result_color = "#27ae60"
+        interpretation = "Low Likelihood of HLH"
+        suggestion = "Continue monitoring and rule out alternative causes."
+
+    st.markdown(
+        f"""
+        <div class="card">
+            <h3 style="color:{result_color}; margin-top:0; font-size:30px;">{interpretation}</h3>
+            <p><strong>Predicted Probability: {prob:.3f}</strong></p>
+            <p>{suggestion}</p>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    st.progress(float(min(max(prob, 0), 1)))
+
+st.markdown("---")
+st.markdown("""
+### ⚠️ Disclaimer
+This tool is intended solely for research and educational purposes.  
+It is not a clinical diagnostic tool and must not replace professional medical judgment.  
+All predictions must be validated by qualified physicians.
+""")
+
+st.markdown("""
+---
+Developed for research use • Version 1.5.0
+""")
